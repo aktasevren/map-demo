@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { colorForName } from './materialPalette.js';
 
 const loader = new GLTFLoader();
 const N = 12;
@@ -22,9 +23,9 @@ function bake(scene) {
     g.applyMatrix4(o.matrixWorld);
     if (!g.attributes.normal) g.computeVertexNormals();
 
-    const col = new THREE.Color(0xcccccc);
+    // Renk materyal İSMİNDEN (glb'de renk gri; isimler anlamlı).
     const m = Array.isArray(o.material) ? o.material[0] : o.material;
-    if (m && m.color) col.copy(m.color);
+    const col = colorForName(m && m.name);
 
     const n = g.attributes.position.count;
     const carr = new Float32Array(n * 3);

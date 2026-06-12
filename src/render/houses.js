@@ -4,6 +4,7 @@
 // renkli kutuya düşer (uygulama her durumda çalışır).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { colorForName } from './materialPalette.js';
 
 const loader = new GLTFLoader();
 
@@ -47,7 +48,18 @@ function longestEdgeAngle(outline) {
 async function loadModel(url) {
   const gltf = await loader.loadAsync(url);
   const scene = gltf.scene;
-  scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  scene.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = true; o.receiveShadow = true;
+    // Materyal ismine göre canlı renk (glb'de renk gri).
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) {
+      if (!m) continue;
+      m.color = colorForName(m.name);
+      m.map = null; m.vertexColors = false; m.metalness = 0; m.roughness = 0.85;
+      m.needsUpdate = true;
+    }
+  });
   const box = new THREE.Box3().setFromObject(scene);
   const size = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());
