@@ -86,15 +86,23 @@ export function createScene(canvas) {
     applyCamera();
   });
 
-  let running = false;
+  // Her-kare güncelleme kancaları (trafik vb.). dt saniye cinsinden.
+  const updaters = new Set();
+  function onUpdate(cb) { updaters.add(cb); return () => updaters.delete(cb); }
+
+  let running = false, last = 0;
   function frame() {
+    const now = performance.now();
+    const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
+    last = now;
+    for (const cb of updaters) cb(dt);
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
   }
   function start() { if (!running) { running = true; requestAnimationFrame(frame); } }
 
   return {
-    scene, camera, renderer, target, applyCamera, start, fitToRadius,
+    scene, camera, renderer, target, applyCamera, start, fitToRadius, onUpdate,
     setView: (v) => { viewSize = v; applyCamera(); },
     focusOn: (x, z) => { target.set(x, 0, z); sun.target.position.copy(target); applyCamera(); },
   };

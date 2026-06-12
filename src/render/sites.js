@@ -9,6 +9,7 @@ import { buildCenterMarker } from './marker.js';
 import { setupPicker } from './picker.js';
 import { enrichHouse } from './cards.js';
 import { buildHeroHouse } from './houses.js';
+import { setupTraffic } from './traffic.js';
 
 // Site'a göre pin rengi.
 const MARKER_COLORS = { 1: '#2f8fd6', 2: '#37b87a', 3: '#e8893a' };
@@ -92,6 +93,7 @@ export function setupSites(ctx, index, setStatus, setInfo) {
   const bar = document.getElementById('sites');
   const picker = setupPicker(ctx);
   let current = null;
+  let traffic = null;
   let loading = false;
 
   async function select(site, btn) {
@@ -99,6 +101,7 @@ export function setupSites(ctx, index, setStatus, setInfo) {
     loading = true;
     [...bar.children].forEach((b) => b.classList.toggle('active', b === btn));
     const data = await fetch(`/data/site-${site.id}.json`).then((r) => r.json());
+    if (traffic) { traffic.dispose(); traffic = null; }
     if (current) { ctx.scene.remove(current); disposeGroup(current); }
 
     // Sahibin TEK evini önce seç: sıradan ev sürüsünden çıkar (_hero).
@@ -118,6 +121,8 @@ export function setupSites(ctx, index, setStatus, setInfo) {
 
     // Sadece sahibin evi tıklanabilir/kartlı (sadece hero modeli raycast'lenir).
     picker.setScene(heroGroup, house || null);
+
+    traffic = setupTraffic(ctx, data); // yollarda rastgele trafik
     ctx.focusOn(0, 0);
     ctx.fitToRadius(data.meta.radius);
     const c = data.meta.counts;
