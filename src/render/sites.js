@@ -6,6 +6,8 @@ import { buildRoads } from './roads.js';
 import { buildBuildings } from './buildings.js';
 import { buildProps } from './props.js';
 import { buildCenterMarker } from './marker.js';
+import { setupPicker } from './picker.js';
+import { enrich } from './cards.js';
 
 // Site'a göre pin rengi.
 const MARKER_COLORS = { 1: '#2f8fd6', 2: '#37b87a', 3: '#e8893a' };
@@ -45,6 +47,7 @@ function disposeGroup(group) {
 // Ada seçici: butonları kur, geçişte eski dünyayı söküp yenisini yükle.
 export function setupSites(ctx, index, setStatus, setInfo) {
   const bar = document.getElementById('sites');
+  const picker = setupPicker(ctx);
   let current = null;
   let loading = false;
 
@@ -56,6 +59,8 @@ export function setupSites(ctx, index, setStatus, setInfo) {
     if (current) { ctx.scene.remove(current); disposeGroup(current); }
     current = await buildWorld(data, setStatus);
     ctx.scene.add(current);
+    enrich(data.buildings);                       // mülkiyet/kart alanları
+    picker.setScene(current, data.buildings);     // hover/tıkla seçim
     ctx.focusOn(0, 0);
     ctx.fitToRadius(data.meta.radius);
     const c = data.meta.counts;

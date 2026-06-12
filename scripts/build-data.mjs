@@ -38,7 +38,7 @@ for (const site of SITES) {
   };
 
   const out = {
-    meta: { id: site.id, name: site.name, center: { lat: site.lat, lon: site.lon }, radius: RADIUS_M, counts },
+    meta: { id: site.id, name: site.name, owner: site.owner, center: { lat: site.lat, lon: site.lon }, radius: RADIUS_M, counts },
     buildings, roads, areas, props,
   };
   const outPath = resolve(outDir, `site-${site.id}.json`);

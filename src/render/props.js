@@ -35,11 +35,8 @@ export async function buildProps(props) {
   const busStops = props.filter((p) => p.type === 'bus_stop');
   const benches = props.filter((p) => p.type === 'bench');
 
-  // Ağaçlar — glb varsa onu, yoksa gövde + yaprak konisi.
-  const treeAsset = await tryLoad('/assets/models/tree.glb');
-  if (treeAsset && trees.length) {
-    group.add(instanced(treeAsset.geo, treeAsset.mat, trees, 2));
-  } else if (trees.length) {
+  // Ağaçlar — prosedürel gövde + yaprak (glb istenirse tryLoad ile eklenebilir).
+  if (trees.length) {
     const trunk = new THREE.CylinderGeometry(0.3, 0.42, 2, 6); trunk.translate(0, 1, 0);
     const leaves = new THREE.IcosahedronGeometry(1.9, 0); leaves.translate(0, 3.4, 0);
     group.add(instanced(trunk, new THREE.MeshStandardMaterial({ color: 0x7a5230, flatShading: true }), trees));

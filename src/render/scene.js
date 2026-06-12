@@ -6,7 +6,7 @@ export function createScene(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setClearColor(0x16384f); // deniz/koyu su zemini
+  renderer.setClearColor(0x9ed7f2); // açık gökyüzü
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -33,9 +33,9 @@ export function createScene(canvas) {
   }
   applyCamera();
 
-  scene.add(new THREE.AmbientLight(0xffffff, 0.7));
-  scene.add(new THREE.HemisphereLight(0xbfe3ff, 0x5a5040, 0.45));
-  const sun = new THREE.DirectionalLight(0xfff1dd, 1.0);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+  scene.add(new THREE.HemisphereLight(0xcdeeff, 0x9a8f72, 0.6));
+  const sun = new THREE.DirectionalLight(0xfff4e2, 1.05);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.0004;

@@ -1,10 +1,10 @@
 // src/render/palette.js
 // Doku yoksa veya tint için kullanılan renkler.
 export const AREA_COLORS = {
-  park: 0x7cc47c, playground: 0x9ad88f, pitch: 0x5fae5f,
-  grass: 0xa8d5a2, forest: 0x4f9d5d, scrub: 0x8fbf78,
-  water: 0x4f9fd6, parking: 0xb9b6ac, square: 0xcabfa6,
-  commercial: 0xd9cdba, residential: 0xcdd6c0, industrial: 0xc9c2b4,
+  park: 0x88d97e, playground: 0xa6e596, pitch: 0x66bf63,
+  grass: 0x9bdd84, forest: 0x5cb469, scrub: 0x9ccf80,
+  water: 0x53bcde, parking: 0xc3c0b4, square: 0xd6c9a8,
+  commercial: 0xe2d6c0, residential: 0xd5ddc6, industrial: 0xd0c8b8,
 };
 
 export const BUILDING_COLORS = {
@@ -20,7 +20,7 @@ export const ROOF_COLOR = 0xa85a44;
 export const FALLBACK_BUILDING = 0xd5c7b0;
 
 export const ROAD_SURFACE_COLORS = {
-  asphalt: 0x46464b, concrete: 0xb3b3b3, paved: 0xa8a8a8,
+  asphalt: 0x595961, concrete: 0xc0c0c0, paved: 0xb2b2b2,
   paving_stones: 0x9a8d7a, sett: 0x8a7d6a, cobblestone: 0x8a7d6a,
   unpaved: 0x9c7b52, ground: 0x9c7b52, dirt: 0x9c7b52, gravel: 0xb09a78,
   grass: 0x88b87a,

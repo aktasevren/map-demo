@@ -5,7 +5,7 @@
 export const RADIUS_M = 1000; // her adanın yarıçapı (metre)
 
 export const SITES = [
-  { id: 1, name: 'Bölge 1', lat: 40.966312358819515, lon: 29.102778314712577 },
-  { id: 2, name: 'Bölge 2', lat: 40.98697809406698,  lon: 29.125905497949095 },
-  { id: 3, name: 'Bölge 3', lat: 40.99480592807157,  lon: 29.030325092753703 },
+  { id: 1, name: 'Evren Haritası',    owner: 'Evren',    lat: 40.966312358819515, lon: 29.102778314712577 },
+  { id: 2, name: 'Doğancan Haritası', owner: 'Doğancan', lat: 40.98697809406698,  lon: 29.125905497949095 },
+  { id: 3, name: 'Ferhat Haritası',   owner: 'Ferhat',   lat: 40.99480592807157,  lon: 29.030325092753703 },
 ];

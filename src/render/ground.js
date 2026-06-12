@@ -9,7 +9,7 @@ export async function buildGround(radius) {
   // Su tabanı (geniş, ada kenarının ötesi).
   const water = new THREE.Mesh(
     new THREE.CircleGeometry(radius * 3.2, 64),
-    new THREE.MeshStandardMaterial({ color: 0x2f6f97, roughness: 0.35, metalness: 0.1 }),
+    new THREE.MeshStandardMaterial({ color: 0x46b9dd, roughness: 0.28, metalness: 0.15 }),
   );
   water.rotation.x = -Math.PI / 2;
   water.position.y = -0.6;
@@ -21,7 +21,7 @@ export async function buildGround(radius) {
   const tiles = (radius * 2) / 8; // ~8m'de bir tekrar
   const disk = new THREE.Mesh(
     new THREE.CircleGeometry(radius, 96),
-    pbrMaterial(repeated(grass, tiles, tiles), { color: 0x9ccb86, roughness: 1 }),
+    pbrMaterial(repeated(grass, tiles, tiles), { color: 0x8fd070, roughness: 1 }),
   );
   disk.rotation.x = -Math.PI / 2;
   disk.position.y = 0;
