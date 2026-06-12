@@ -7,13 +7,56 @@ import { buildBuildings } from './buildings.js';
 import { buildProps } from './props.js';
 import { buildCenterMarker } from './marker.js';
 import { setupPicker } from './picker.js';
-import { enrich } from './cards.js';
+import { enrichHouse } from './cards.js';
+import { buildHeroHouse } from './houses.js';
 
 // Site'a göre pin rengi.
 const MARKER_COLORS = { 1: '#2f8fd6', 2: '#37b87a', 3: '#e8893a' };
 
+function centroid(outline) {
+  let x = 0, z = 0;
+  for (const p of outline) { x += p[0]; z += p[1]; }
+  return [x / outline.length, z / outline.length];
+}
+
+function pointInPoly(x, z, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i], [xj, zj] = poly[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+// Merkeze (0,0 = verilen koordinat) en yakın bina = sahibin evi.
+// Önce origin'i İÇİNDE bulunduran bina, yoksa merkezi en yakın olan.
+function ownerHouse(buildings) {
+  let best = null, bestD = Infinity;
+  for (const b of buildings) {
+    if (b.outline.length < 3) continue;
+    if (pointInPoly(0, 0, b.outline)) return b;
+    const [cx, cz] = centroid(b.outline);
+    const d = cx * cx + cz * cz;
+    if (d < bestD) { bestD = d; best = b; }
+  }
+  return best;
+}
+
+// Sahibin evini altın çerçeveyle kalıcı işaretle (bulması kolay olsun).
+function houseOutline(b) {
+  const y = Math.max(3, b.levels * 3) + 0.25;
+  const pts = [];
+  for (const [x, z] of b.outline) pts.push(x, y, z);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  const loop = new THREE.LineLoop(g, new THREE.LineBasicMaterial({ color: 0xffd24a }));
+  loop.material.depthTest = false; loop.renderOrder = 997;
+  return loop;
+}
+
 // Tek bir adanın tüm geometrisini bir Group içinde kurar.
-async function buildWorld(data, setStatus) {
+// house verilirse (sahibin evi) ayrı bir 3D modelle yerleştirilir.
+async function buildWorld(data, setStatus, house) {
   const root = new THREE.Group();
   const stages = [
     ['zemin', () => buildGround(data.meta.radius)],
@@ -23,6 +66,7 @@ async function buildWorld(data, setStatus) {
     ['aksesuar', () => buildProps(data.props)],
     ['işaret', () => buildCenterMarker(data.meta.radius, MARKER_COLORS[data.meta.id] || '#2f8fd6')],
   ];
+  if (house) stages.push(['ev', () => buildHeroHouse(house, data.meta.owner)]);
   for (const [name, fn] of stages) {
     setStatus(`${data.meta.name}: ${name} oluşturuluyor…`);
     root.add(await fn());
@@ -57,10 +101,21 @@ export function setupSites(ctx, index, setStatus, setInfo) {
     [...bar.children].forEach((b) => b.classList.toggle('active', b === btn));
     const data = await fetch(`/data/site-${site.id}.json`).then((r) => r.json());
     if (current) { ctx.scene.remove(current); disposeGroup(current); }
-    current = await buildWorld(data, setStatus);
+
+    // Sahibin TEK evini önce seç: extrude'dan çıkar (_hero), 3D modelle çiz.
+    const house = ownerHouse(data.buildings);
+    if (house) { house._hero = true; enrichHouse(house, data.meta.owner); }
+
+    current = await buildWorld(data, setStatus, house);
     ctx.scene.add(current);
-    enrich(data.buildings);                       // mülkiyet/kart alanları
-    picker.setScene(current, data.buildings);     // hover/tıkla seçim
+
+    // Sadece sahibin evi tıklanabilir/kartlı + altın çerçeve.
+    if (house) {
+      current.add(houseOutline(house));
+      picker.setScene(current, [house]);
+    } else {
+      picker.setScene(current, []);
+    }
     ctx.focusOn(0, 0);
     ctx.fitToRadius(data.meta.radius);
     const c = data.meta.counts;

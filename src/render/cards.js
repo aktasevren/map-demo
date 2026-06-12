@@ -43,22 +43,21 @@ function bbox(outline) {
   return { minx, minz, maxx, maxz };
 }
 
-// Binalara mülkiyet/kart alanları ekler (idempotent — bir kez hesaplar).
-export function enrich(buildings) {
-  for (const b of buildings) {
-    if (b._card) continue;
-    const h = hash(b.id);
-    const area = Math.max(8, Math.round(polyArea(b.outline)));
-    const perM2 = 8000 + (h % 13) * 1000;     // 8k–20k ₺/m²
-    const value = area * b.levels * perM2;
-    b._card = {
-      owner: OWNERS[h % OWNERS.length],
-      type: TYPE[b.category] || 'Bina',
-      area, levels: b.levels, value,
-      roofY: Math.max(3, b.levels * 3),
-    };
-    b._bbox = bbox(b.outline);
-  }
+// Tek "ev"e mülkiyet/kart alanları ekler. owner = haritanın sahibi (isim).
+export function enrichHouse(b, ownerName) {
+  const owner = OWNERS.find((o) => o.name === ownerName) || OWNERS[0];
+  const h = hash(b.id);
+  const area = Math.max(8, Math.round(polyArea(b.outline)));
+  const perM2 = 8000 + (h % 13) * 1000;       // 8k–20k ₺/m²
+  b._card = {
+    owner,
+    type: TYPE[b.category] || 'Ev',
+    area, levels: b.levels,
+    value: area * b.levels * perM2,
+    roofY: Math.max(3, b.levels * 3),
+  };
+  b._bbox = bbox(b.outline);
+  return b;
 }
 
 // Kart DOM'unu oluşturur ve göster/gizle/konumlandır arayüzü döner.

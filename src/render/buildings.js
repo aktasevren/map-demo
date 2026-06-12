@@ -31,7 +31,7 @@ export async function buildBuildings(buildings) {
   const roofsByTheme = new Map();
 
   for (const b of buildings) {
-    if (b.outline.length < 3) continue;
+    if (b.outline.length < 3 || b._hero) continue; // hero ev ayrı 3D modelle çizilir
     const ti = themeIndexFor(b);
     const height = Math.max(3, b.levels * FLOOR_H);
     const shape = shapeFromOutline(b.outline);
