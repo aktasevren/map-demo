@@ -5,6 +5,10 @@ import { buildAreas } from './areas.js';
 import { buildRoads } from './roads.js';
 import { buildBuildings } from './buildings.js';
 import { buildProps } from './props.js';
+import { buildCenterMarker } from './marker.js';
+
+// Site'a göre pin rengi.
+const MARKER_COLORS = { 1: '#2f8fd6', 2: '#37b87a', 3: '#e8893a' };
 
 // Tek bir adanın tüm geometrisini bir Group içinde kurar.
 async function buildWorld(data, setStatus) {
@@ -15,6 +19,7 @@ async function buildWorld(data, setStatus) {
     ['yollar', () => buildRoads(data.roads)],
     ['binalar', () => buildBuildings(data.buildings)],
     ['aksesuar', () => buildProps(data.props)],
+    ['işaret', () => buildCenterMarker(data.meta.radius, MARKER_COLORS[data.meta.id] || '#2f8fd6')],
   ];
   for (const [name, fn] of stages) {
     setStatus(`${data.meta.name}: ${name} oluşturuluyor…`);
