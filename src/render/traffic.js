@@ -3,16 +3,20 @@
 // noktalarından spawn olur, yol ağında (graf) dolaşır, sınıra varınca çıkar.
 import * as THREE from 'three';
 
-// Araç geçen yol sınıfları (yaya/patika hariç).
-const VEHICLE = new Set([
-  'trunk', 'primary', 'secondary', 'tertiary', 'tertiary_link',
-  'unclassified', 'residential', 'living_street', 'service',
-]);
+// Araç geçen yol sınıfları → trafik ağırlığı. Anayollarda (trunk/primary/
+// secondary) çok daha fazla araba: spawn ve kavşak seçimleri buna göre.
+const WEIGHT = {
+  trunk: 8, primary: 7, secondary: 5, tertiary: 2.6, tertiary_link: 2,
+  unclassified: 1.4, residential: 1, living_street: 0.9, service: 0.7,
+};
+const VEHICLE = new Set(Object.keys(WEIGHT));
 
 const ROAD_Y = 0.34;       // yol yüzeyi
 const CAR_COLORS = [
   0xe23b3b, 0x2f7fe0, 0xf2b134, 0x37b86a, 0xe8731f, 0x8e44d8,
   0x16b5c4, 0xe24f8b, 0xffffff, 0x2c3138, 0x9bd133, 0xc0392b,
+  0xff5ba0, 0x00c2a8, 0xffd21e, 0x6a5cff, 0xff8a3d, 0x1abc4b,
+  0x3db8ff, 0xb5179e,
 ];
 
 // --- Paylaşılan araba geometrileri/materyalleri (bir kez) ---
@@ -22,6 +26,8 @@ const wheelGeo = new THREE.CylinderGeometry(0.4, 0.4, 0.3, 10).rotateZ(Math.PI /
 const wheelMat = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.8 });
 const glassMat = new THREE.MeshStandardMaterial({ color: 0x223044, roughness: 0.3, metalness: 0.2 });
 const bodyMats = CAR_COLORS.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.45, metalness: 0.25 }));
+
+const CAR_SCALE = 2.2; // üstten/uzaktan görünür olsun (stilize)
 
 function makeCar() {
   const g = new THREE.Group();
@@ -33,6 +39,7 @@ function makeCar() {
   for (const [wx, wz] of [[0.95, 1.2], [-0.95, 1.2], [0.95, -1.2], [-0.95, -1.2]]) {
     const w = new THREE.Mesh(wheelGeo, wheelMat); w.position.set(wx, wy, wz); g.add(w);
   }
+  g.scale.setScalar(CAR_SCALE);
   return g;
 }
 
@@ -75,7 +82,8 @@ export function setupTraffic(ctx, data) {
     if (!VEHICLE.has(r.class) || r.path.length < 2) continue;
     const a = getV(r.path[0]), b = getV(r.path[r.path.length - 1]);
     if (a === b) continue;
-    const e = { a, b, fwd: r.path, rev: r.path.slice().reverse(), len: pathLen(r.path) };
+    const w = WEIGHT[r.class] || 1;
+    const e = { a, b, fwd: r.path, rev: r.path.slice().reverse(), len: pathLen(r.path), cls: r.class, w };
     edges.push(e);
     a.adj.push({ e, dir: 1 });               // a→b
     if (!r.oneway) b.adj.push({ e, dir: -1 }); // b→a (tek yön değilse)
@@ -83,12 +91,27 @@ export function setupTraffic(ctx, data) {
 
   const radius = data.meta.radius;
   const onBoundary = (v) => Math.abs(Math.hypot(v.pos[0], v.pos[1]) - radius) < 4;
-  const entries = [...verts.values()].filter((v) => v.adj.length && onBoundary(v));
+  const withAdj = [...verts.values()].filter((v) => v.adj.length);
+
+  // Tüm geçerli başlangıçlar {v,e,dir} — anayol ağırlığına göre seçilir.
+  const allChoices = [];
+  for (const v of withAdj) for (const c of v.adj) allChoices.push({ v, e: c.e, dir: c.dir });
+  const boundaryChoices = allChoices.filter((c) => onBoundary(c.v));
 
   const group = new THREE.Group();
   ctx.scene.add(group);
   const cars = [];
-  const MAX = Math.min(70, Math.max(12, Math.round(edges.length / 22)));
+  const MAX = Math.min(150, Math.max(30, Math.round(edges.length / 11)));
+
+  // Ağırlıklı rastgele seçim (anayollarda çok daha fazla araba).
+  function weightedPick(items, wfn) {
+    let total = 0;
+    for (const it of items) total += wfn(it);
+    if (total <= 0) return items[(Math.random() * items.length) | 0];
+    let r = Math.random() * total;
+    for (const it of items) { r -= wfn(it); if (r <= 0) return it; }
+    return items[items.length - 1];
+  }
 
   function setEdge(car, choice) {
     const { e, dir } = choice;
@@ -100,19 +123,21 @@ export function setupTraffic(ctx, data) {
   function chooseNext(v, cameEdge) {
     const opts = v.adj.filter((o) => o.e !== cameEdge);
     const pool = opts.length ? opts : v.adj; // çıkmaz → U dönüşüne izin ver
-    return pool.length ? pool[(Math.random() * pool.length) | 0] : null;
+    if (!pool.length) return null;
+    return weightedPick(pool, (o) => o.e.w); // kavşakta anayolu tercih et
   }
 
-  function spawn() {
-    if (!entries.length || cars.length >= MAX) return;
-    const v = entries[(Math.random() * entries.length) | 0];
-    const start = v.adj[(Math.random() * v.adj.length) | 0];
+  function spawnChoice(choice, randomProgress) {
+    if (cars.length >= MAX) return;
     const mesh = makeCar();
     group.add(mesh);
     const car = { mesh, speed: 6 + Math.random() * 7, hops: 0 };
-    setEdge(car, start);
+    setEdge(car, choice);
+    if (randomProgress) car.prog = Math.random() * car.len; // ağa dağıt
     cars.push(car);
   }
+  // Sürekli akış: sınırdan, anayol ağırlıklı (w² → anayolda çok daha yoğun).
+  const spawn = () => boundaryChoices.length && spawnChoice(weightedPick(boundaryChoices, (c) => c.e.w * c.e.w), false);
 
   function despawn(car) {
     group.remove(car.mesh);
@@ -149,8 +174,11 @@ export function setupTraffic(ctx, data) {
   }
 
   const unsub = ctx.onUpdate(update);
-  // Başlangıçta birkaç araba serpiştir (boş yol durmasın).
-  for (let i = 0; i < Math.min(MAX, 10); i++) spawn();
+  // Başlangıçta ağa dağıt (anayol ağırlıklı) → anında her yerde, ana yollarda yoğun.
+  for (let i = 0; i < MAX; i++) {
+    if (!allChoices.length) break;
+    spawnChoice(weightedPick(allChoices, (c) => c.e.w * c.e.w), true);
+  }
 
   return {
     dispose() {
