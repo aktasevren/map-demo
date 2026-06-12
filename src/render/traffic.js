@@ -27,17 +27,32 @@ const wheelMat = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.
 const glassMat = new THREE.MeshStandardMaterial({ color: 0x223044, roughness: 0.3, metalness: 0.2 });
 const bodyMats = CAR_COLORS.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.45, metalness: 0.25 }));
 
+// Polis: beyaz gövde + tepe lambası (kırmızı/mavi yanıp söner). Işık materyalleri
+// PAYLAŞILIR → her karede ikisini güncelleyerek tüm polisler senkron flaşlar.
+const policeBodyMat = new THREE.MeshStandardMaterial({ color: 0xeef2f6, roughness: 0.4, metalness: 0.2 });
+const barBaseMat = new THREE.MeshStandardMaterial({ color: 0x15181d, roughness: 0.6 });
+const redLightMat = new THREE.MeshStandardMaterial({ color: 0xff3030, emissive: 0xff0000, emissiveIntensity: 1.6 });
+const blueLightMat = new THREE.MeshStandardMaterial({ color: 0x3060ff, emissive: 0x1530ff, emissiveIntensity: 0.12 });
+const barBaseGeo = new THREE.BoxGeometry(1.4, 0.18, 0.55);
+const lightGeo = new THREE.BoxGeometry(0.55, 0.24, 0.55);
+
 const CAR_SCALE = 2.2; // üstten/uzaktan görünür olsun (stilize)
 
-function makeCar() {
+function makeCar(police) {
   const g = new THREE.Group();
-  const mat = bodyMats[(Math.random() * bodyMats.length) | 0];
+  const mat = police ? policeBodyMat : bodyMats[(Math.random() * bodyMats.length) | 0];
   const body = new THREE.Mesh(bodyGeo, mat); body.position.y = 0.75;
   const cabin = new THREE.Mesh(cabinGeo, glassMat); cabin.position.set(0, 1.25, -0.2);
   g.add(body, cabin);
   const wy = 0.4;
   for (const [wx, wz] of [[0.95, 1.2], [-0.95, 1.2], [0.95, -1.2], [-0.95, -1.2]]) {
     const w = new THREE.Mesh(wheelGeo, wheelMat); w.position.set(wx, wy, wz); g.add(w);
+  }
+  if (police) {
+    g.add(new THREE.Mesh(barBaseGeo, barBaseMat).translateY(1.62));
+    const red = new THREE.Mesh(lightGeo, redLightMat); red.position.set(-0.4, 1.74, 0);
+    const blue = new THREE.Mesh(lightGeo, blueLightMat); blue.position.set(0.4, 1.74, 0);
+    g.add(red, blue);
   }
   g.scale.setScalar(CAR_SCALE);
   return g;
@@ -129,9 +144,11 @@ export function setupTraffic(ctx, data) {
 
   function spawnChoice(choice, randomProgress) {
     if (cars.length >= MAX) return;
-    const mesh = makeCar();
+    const police = Math.random() < 0.12;              // ~%12 polis
+    const mesh = makeCar(police);
     group.add(mesh);
-    const car = { mesh, speed: 6 + Math.random() * 7, hops: 0 };
+    const speed = (6 + Math.random() * 7) * (police ? 1.7 : 1); // polis daha hızlı
+    const car = { mesh, speed, hops: 0 };
     setEdge(car, choice);
     if (randomProgress) car.prog = Math.random() * car.len; // ağa dağıt
     cars.push(car);
@@ -145,8 +162,14 @@ export function setupTraffic(ctx, data) {
     if (i >= 0) cars.splice(i, 1);
   }
 
-  let timer = 0, interval = 0.5;
+  let timer = 0, interval = 0.5, blink = 0;
   function update(dt) {
+    // Polis tepe lambası flaşı (paylaşılan materyaller → tüm polisler senkron).
+    blink += dt;
+    const on = (blink % 0.52) < 0.26;
+    redLightMat.emissiveIntensity = on ? 1.7 : 0.12;
+    blueLightMat.emissiveIntensity = on ? 0.12 : 1.7;
+
     timer += dt;
     while (timer >= interval) {
       timer -= interval;
