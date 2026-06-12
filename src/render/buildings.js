@@ -1,73 +1,81 @@
 // src/render/buildings.js
+// Tüm binalar medieval ev modellerinden çizilir (çeşit çeşit). Her bina id'sine
+// göre bir varyant alır; aynı varyanttakiler tek InstancedMesh'te toplanır →
+// binlerce ev az çizim çağrısıyla performanslı. Hero (sahip) evi ayrı çizilir.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { THEMES, themeIndexFor, makeFacadeTexture } from './facades.js';
+import { loadTownVariants } from './houseModels.js';
 
-const FLOOR_H = 3;
-const TILE = 6; // cephe dokusu tekrar metresi (pencere ölçeği)
+// Paylaşılan materyal (vertex renkli). disposeGroup userData.shared'ı atlar.
+const TOWN_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
 
-function shapeFromOutline(outline) {
-  const shape = new THREE.Shape();
-  shape.moveTo(outline[0][0], outline[0][1]);
-  for (let i = 1; i < outline.length; i++) shape.lineTo(outline[i][0], outline[i][1]);
-  return shape;
+function hash(n) {
+  let h = (n >>> 0) || 1;
+  h = Math.imul(h ^ (h >>> 16), 2246822507);
+  h = Math.imul(h ^ (h >>> 13), 3266489909);
+  return (h ^ (h >>> 16)) >>> 0;
 }
 
-// mergeGeometries aynı attribute setini ister: position+normal+uv'ye indirge.
-function normalize(geo) {
-  const g = geo.index ? geo.toNonIndexed() : geo;
-  if (!g.attributes.normal) g.computeVertexNormals();
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', g.attributes.position.clone());
-  out.setAttribute('normal', g.attributes.normal.clone());
-  if (g.attributes.uv) out.setAttribute('uv', g.attributes.uv.clone());
-  else out.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
-  return out;
+function centroid(outline) {
+  let x = 0, z = 0;
+  for (const p of outline) { x += p[0]; z += p[1]; }
+  return [x / outline.length, z / outline.length];
 }
+
+function footprint(outline) {
+  let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
+  for (const [x, z] of outline) {
+    if (x < minx) minx = x; if (x > maxx) maxx = x;
+    if (z < minz) minz = z; if (z > maxz) maxz = z;
+  }
+  return { w: maxx - minx, d: maxz - minz };
+}
+
+function longestEdgeAngle(outline) {
+  let best = 0, bestLen = -1;
+  for (let i = 0; i < outline.length; i++) {
+    const a = outline[i], b = outline[(i + 1) % outline.length];
+    const dx = b[0] - a[0], dz = b[1] - a[1];
+    const len = dx * dx + dz * dz;
+    if (len > bestLen) { bestLen = len; best = Math.atan2(dz, dx); }
+  }
+  return best;
+}
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 export async function buildBuildings(buildings) {
   const group = new THREE.Group();
-  const wallsByTheme = new Map();
-  const roofsByTheme = new Map();
+  const variants = await loadTownVariants();
+  const V = variants.length;
+  const lists = Array.from({ length: V }, () => []);
 
+  const q = new THREE.Quaternion(), e = new THREE.Euler(), pos = new THREE.Vector3(), scl = new THREE.Vector3();
   for (const b of buildings) {
     if (b.outline.length < 3 || b._hero) continue; // hero ev ayrı 3D modelle çizilir
-    const ti = themeIndexFor(b);
-    const height = Math.max(3, b.levels * FLOOR_H);
-    const shape = shapeFromOutline(b.outline);
-
-    const wall = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
-    wall.rotateX(Math.PI / 2);
-    wall.translate(0, height, 0);
-    if (!wallsByTheme.has(ti)) wallsByTheme.set(ti, []);
-    wallsByTheme.get(ti).push(normalize(wall));
-
-    const roof = new THREE.ShapeGeometry(shape);
-    roof.rotateX(Math.PI / 2);
-    roof.translate(0, height + 0.05, 0);
-    if (!roofsByTheme.has(ti)) roofsByTheme.set(ti, []);
-    roofsByTheme.get(ti).push(normalize(roof));
+    const vi = hash(b.id) % V;
+    const variant = variants[vi];
+    const { w, d } = footprint(b.outline);
+    // Ev ölçeği footprint'e bağlı ama "ev boyutunda" kalsın (6–18 m).
+    const footLong = clamp(Math.max(w, d), 6, 18);
+    const modelLong = Math.max(variant.size.x, variant.size.z) || 1;
+    const s = (footLong / modelLong) * 0.95;
+    const [cx, cz] = centroid(b.outline);
+    e.set(0, -longestEdgeAngle(b.outline), 0); q.setFromEuler(e);
+    const m = new THREE.Matrix4().compose(pos.set(cx, 0, cz), q, scl.set(s, s, s));
+    lists[vi].push(m);
   }
 
-  // Duvarlar — tema başına renkli pencere dokusu (cache'i korumak için klonla).
-  for (const [ti, geos] of wallsByTheme) {
-    const tex = makeFacadeTexture(ti).clone();
-    tex.needsUpdate = true;
-    tex.repeat.set(1 / TILE, 1 / TILE);
-    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.78, metalness: 0 });
-    const mesh = new THREE.Mesh(mergeGeometries(geos, false), mat);
-    mesh.castShadow = true; mesh.receiveShadow = true;
-    group.add(mesh);
-  }
-
-  // Çatılar — tema başına canlı düz renk.
-  for (const [ti, geos] of roofsByTheme) {
-    const mat = new THREE.MeshStandardMaterial({
-      color: THEMES[ti].roof, roughness: 0.72, side: THREE.DoubleSide, flatShading: true,
-    });
-    const mesh = new THREE.Mesh(mergeGeometries(geos, false), mat);
-    mesh.castShadow = true; mesh.receiveShadow = true;
-    group.add(mesh);
+  for (let vi = 0; vi < V; vi++) {
+    const mats = lists[vi];
+    if (!mats.length) continue;
+    const inst = new THREE.InstancedMesh(variants[vi].geo, TOWN_MAT, mats.length);
+    for (let i = 0; i < mats.length; i++) inst.setMatrixAt(i, mats[i]);
+    inst.instanceMatrix.needsUpdate = true;
+    inst.castShadow = false;      // yoğun haritada perf; sun shading form veriyor
+    inst.receiveShadow = true;
+    inst.frustumCulled = false;   // geometri bbox'ı küçük, kümeyi yanlışlıkla eleme
+    inst.userData.shared = true;  // dispose koruması (paylaşılan geo/mat)
+    group.add(inst);
   }
   return group;
 }

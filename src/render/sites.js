@@ -54,9 +54,8 @@ function houseOutline(b) {
   return loop;
 }
 
-// Tek bir adanın tüm geometrisini bir Group içinde kurar.
-// house verilirse (sahibin evi) ayrı bir 3D modelle yerleştirilir.
-async function buildWorld(data, setStatus, house) {
+// Tek bir adanın tüm geometrisini bir Group içinde kurar (hero ev hariç).
+async function buildWorld(data, setStatus) {
   const root = new THREE.Group();
   const stages = [
     ['zemin', () => buildGround(data.meta.radius)],
@@ -66,7 +65,6 @@ async function buildWorld(data, setStatus, house) {
     ['aksesuar', () => buildProps(data.props)],
     ['işaret', () => buildCenterMarker(data.meta.radius, MARKER_COLORS[data.meta.id] || '#2f8fd6')],
   ];
-  if (house) stages.push(['ev', () => buildHeroHouse(house, data.meta.owner)]);
   for (const [name, fn] of stages) {
     setStatus(`${data.meta.name}: ${name} oluşturuluyor…`);
     root.add(await fn());
@@ -77,6 +75,7 @@ async function buildWorld(data, setStatus, house) {
 // Belleği boşalt (geometry/material dispose).
 function disposeGroup(group) {
   group.traverse((o) => {
+    if (o.userData && o.userData.shared) return; // paylaşılan instanced varlıkları koru
     if (o.geometry) o.geometry.dispose();
     if (o.material) {
       const mats = Array.isArray(o.material) ? o.material : [o.material];
@@ -102,20 +101,23 @@ export function setupSites(ctx, index, setStatus, setInfo) {
     const data = await fetch(`/data/site-${site.id}.json`).then((r) => r.json());
     if (current) { ctx.scene.remove(current); disposeGroup(current); }
 
-    // Sahibin TEK evini önce seç: extrude'dan çıkar (_hero), 3D modelle çiz.
+    // Sahibin TEK evini önce seç: sıradan ev sürüsünden çıkar (_hero).
     const house = ownerHouse(data.buildings);
     if (house) { house._hero = true; enrichHouse(house, data.meta.owner); }
 
-    current = await buildWorld(data, setStatus, house);
+    current = await buildWorld(data, setStatus);
+
+    // Hero evi ayrı, daha büyük 3D modelle ekle (referansı picker'a ver).
+    let heroGroup = null;
+    if (house) {
+      heroGroup = await buildHeroHouse(house, data.meta.owner);
+      current.add(heroGroup);
+      current.add(houseOutline(house));   // altın kalıcı çerçeve
+    }
     ctx.scene.add(current);
 
-    // Sadece sahibin evi tıklanabilir/kartlı + altın çerçeve.
-    if (house) {
-      current.add(houseOutline(house));
-      picker.setScene(current, [house]);
-    } else {
-      picker.setScene(current, []);
-    }
+    // Sadece sahibin evi tıklanabilir/kartlı (sadece hero modeli raycast'lenir).
+    picker.setScene(heroGroup, house || null);
     ctx.focusOn(0, 0);
     ctx.fitToRadius(data.meta.radius);
     const c = data.meta.counts;

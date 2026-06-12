@@ -83,8 +83,9 @@ export async function buildHeroHouse(house, ownerName) {
       const { w, d } = footprint(house.outline);
       const modelLong = Math.max(size.x, size.z) || 1;
       const footLong = Math.max(w, d) || 6;
-      // En uzun kenarı footprint'e oturt (biraz büyüt, hero görünsün).
-      node.scale.setScalar((footLong / modelLong) * 1.15);
+      // Hero ev: footprint'e oturt ama belirgin biçimde büyüt (öne çıksın).
+      const base = Math.max(footLong, 12);     // çok küçük footprint'te bile heybetli
+      node.scale.setScalar((base / modelLong) * 1.6);
       placed = node;
     } catch {
       placed = null;
