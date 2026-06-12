@@ -4,6 +4,7 @@
 // binlerce ev az çizim çağrısıyla performanslı. Hero (sahip) evi ayrı çizilir.
 import * as THREE from 'three';
 import { loadTownVariants } from './houseModels.js';
+import { fitTransform } from './footprintFit.js';
 
 // Paylaşılan materyal (vertex renkli). disposeGroup userData.shared'ı atlar.
 const TOWN_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
@@ -14,34 +15,6 @@ function hash(n) {
   h = Math.imul(h ^ (h >>> 13), 3266489909);
   return (h ^ (h >>> 16)) >>> 0;
 }
-
-function centroid(outline) {
-  let x = 0, z = 0;
-  for (const p of outline) { x += p[0]; z += p[1]; }
-  return [x / outline.length, z / outline.length];
-}
-
-function footprint(outline) {
-  let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
-  for (const [x, z] of outline) {
-    if (x < minx) minx = x; if (x > maxx) maxx = x;
-    if (z < minz) minz = z; if (z > maxz) maxz = z;
-  }
-  return { w: maxx - minx, d: maxz - minz };
-}
-
-function longestEdgeAngle(outline) {
-  let best = 0, bestLen = -1;
-  for (let i = 0; i < outline.length; i++) {
-    const a = outline[i], b = outline[(i + 1) % outline.length];
-    const dx = b[0] - a[0], dz = b[1] - a[1];
-    const len = dx * dx + dz * dz;
-    if (len > bestLen) { bestLen = len; best = Math.atan2(dz, dx); }
-  }
-  return best;
-}
-
-const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 export async function buildBuildings(buildings) {
   const group = new THREE.Group();
@@ -54,14 +27,12 @@ export async function buildBuildings(buildings) {
     if (b.outline.length < 3 || b._hero) continue; // hero ev ayrı 3D modelle çizilir
     const vi = hash(b.id) % V;
     const variant = variants[vi];
-    const { w, d } = footprint(b.outline);
-    // Ev ölçeği footprint'e bağlı ama "ev boyutunda" kalsın (6–18 m).
-    const footLong = clamp(Math.max(w, d), 6, 18);
-    const modelLong = Math.max(variant.size.x, variant.size.z) || 1;
-    const s = (footLong / modelLong) * 0.95;
-    const [cx, cz] = centroid(b.outline);
-    e.set(0, -longestEdgeAngle(b.outline), 0); q.setFromEuler(e);
-    const m = new THREE.Matrix4().compose(pos.set(cx, 0, cz), q, scl.set(s, s, s));
+    // Footprint'e sığdır (iki eksen, üst sınır 16m) → komşu çatılarıyla çakışmaz.
+    const t = fitTransform(b.outline, variant.size, { gap: 0.9, max: 16 });
+    if (!t) continue; // çok küçük footprint → atla
+    const flip = (hash(b.id) & 1) ? Math.PI : 0; // çeşitlilik (180°)
+    e.set(0, t.rotY + flip, 0); q.setFromEuler(e);
+    const m = new THREE.Matrix4().compose(pos.set(t.cx, 0, t.cz), q, scl.set(t.s, t.s, t.s));
     lists[vi].push(m);
   }
 

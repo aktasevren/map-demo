@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { colorForName } from './materialPalette.js';
+import { fitTransform } from './footprintFit.js';
 
 const loader = new GLTFLoader();
 
@@ -15,12 +16,6 @@ const MODEL_FOR = {
   'Ferhat': '/assets/models/houses/ferhat.glb',
 };
 
-function centroid(outline) {
-  let x = 0, z = 0;
-  for (const p of outline) { x += p[0]; z += p[1]; }
-  return [x / outline.length, z / outline.length];
-}
-
 function footprint(outline) {
   let minx = Infinity, minz = Infinity, maxx = -Infinity, maxz = -Infinity;
   for (const [x, z] of outline) {
@@ -28,18 +23,6 @@ function footprint(outline) {
     if (z < minz) minz = z; if (z > maxz) maxz = z;
   }
   return { w: maxx - minx, d: maxz - minz };
-}
-
-// Outline'ın en uzun kenarının yön açısı (modeli ona hizalamak için).
-function longestEdgeAngle(outline) {
-  let best = 0, bestLen = -1;
-  for (let i = 0; i < outline.length; i++) {
-    const a = outline[i], b = outline[(i + 1) % outline.length];
-    const dx = b[0] - a[0], dz = b[1] - a[1];
-    const len = dx * dx + dz * dz;
-    if (len > bestLen) { bestLen = len; best = Math.atan2(dz, dx); }
-  }
-  return best;
 }
 
 // Her çağrıda taze yükler (clone/cache yok) → site geçişinde dispose güvenli.
@@ -81,28 +64,32 @@ function fallbackBox(house, color = 0xe8c98a) {
 }
 
 // Sahibin evini kur (model veya fallback). origin merkezli outline ile.
+// Hero ev footprint'e hizalı sığar ama daha büyük üst sınır + pay ile öne çıkar.
 export async function buildHeroHouse(house, ownerName) {
   const group = new THREE.Group();
-  const [cx, cz] = centroid(house.outline);
-  group.position.set(cx, 0, cz);
-  group.rotation.y = -longestEdgeAngle(house.outline);
-
   const url = MODEL_FOR[ownerName];
   let placed = null;
+
   if (url) {
     try {
       const { node, size } = await loadModel(url);
-      const { w, d } = footprint(house.outline);
-      const modelLong = Math.max(size.x, size.z) || 1;
-      const footLong = Math.max(w, d) || 6;
-      // Hero ev: footprint'e oturt ama belirgin biçimde büyüt (öne çıksın).
-      const base = Math.max(footLong, 12);     // çok küçük footprint'te bile heybetli
-      node.scale.setScalar((base / modelLong) * 1.6);
-      placed = node;
+      const t = fitTransform(house.outline, size, { gap: 1.15, max: 24 });
+      if (t) {
+        group.position.set(t.cx, 0, t.cz);
+        group.rotation.y = t.rotY;
+        node.scale.setScalar(t.s);
+        placed = node;
+      }
     } catch {
       placed = null;
     }
   }
-  group.add(placed || fallbackBox(house));
+
+  if (!placed) {
+    const c = house.outline.reduce((a, p) => [a[0] + p[0], a[1] + p[1]], [0, 0]);
+    group.position.set(c[0] / house.outline.length, 0, c[1] / house.outline.length);
+    placed = fallbackBox(house);
+  }
+  group.add(placed);
   return group;
 }
