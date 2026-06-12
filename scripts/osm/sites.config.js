@@ -2,7 +2,7 @@
 // 3 mini dünya: İstanbul Anadolu yakasından merkez koordinatlar.
 // Tüm aşamalar (fetch, build) buradan okur — tek doğruluk kaynağı.
 
-export const RADIUS_M = 100; // her adanın yarıçapı (metre)
+export const RADIUS_M = 1000; // her adanın yarıçapı (metre)
 
 export const SITES = [
   { id: 1, name: 'Bölge 1', lat: 40.966312358819515, lon: 29.102778314712577 },

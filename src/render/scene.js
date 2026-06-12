@@ -15,9 +15,10 @@ export function createScene(canvas) {
   // Not: ortho kamera hedefe ~1500 birim uzakta; fog mesafeleri buna göre olmalı,
   // yoksa tüm sahne sis rengine boyanır. Küçük ada için fog'a gerek yok.
 
-  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -2000, 4000);
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -8000, 12000);
   const target = new THREE.Vector3(0, 0, 0);
   let viewSize = 260;
+  let maxView = 2000; // fitToRadius ile yarıçapa göre güncellenir
   const isoDir = new THREE.Vector3(1, 1.1, 1).normalize();
 
   function applyCamera() {
@@ -25,7 +26,7 @@ export function createScene(canvas) {
     const h = viewSize, w = viewSize * aspect;
     camera.left = -w / 2; camera.right = w / 2;
     camera.top = h / 2; camera.bottom = -h / 2;
-    camera.position.copy(target).addScaledVector(isoDir, 1500);
+    camera.position.copy(target).addScaledVector(isoDir, 4000);
     camera.up.set(0, 1, 0);
     camera.lookAt(target);
     camera.updateProjectionMatrix();
@@ -35,16 +36,25 @@ export function createScene(canvas) {
   scene.add(new THREE.AmbientLight(0xffffff, 0.7));
   scene.add(new THREE.HemisphereLight(0xbfe3ff, 0x5a5040, 0.45));
   const sun = new THREE.DirectionalLight(0xfff1dd, 1.0);
-  sun.position.set(220, 480, 160);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  const s = 220;
-  sun.shadow.camera.left = -s; sun.shadow.camera.right = s;
-  sun.shadow.camera.top = s; sun.shadow.camera.bottom = -s;
-  sun.shadow.camera.far = 2000;
   sun.shadow.bias = -0.0004;
   scene.add(sun);
   scene.add(sun.target);
+
+  // Kamera görüş boyutunu ve gölge frustumunu ada yarıçapına oturt.
+  function fitToRadius(r) {
+    maxView = r * 4;
+    sun.position.copy(target).add(new THREE.Vector3(0.45, 1.0, 0.32).multiplyScalar(r * 2.2));
+    const ext = r * 1.25;
+    sun.shadow.camera.left = -ext; sun.shadow.camera.right = ext;
+    sun.shadow.camera.top = ext; sun.shadow.camera.bottom = -ext;
+    sun.shadow.camera.near = 1; sun.shadow.camera.far = r * 8;
+    sun.shadow.camera.updateProjectionMatrix();
+    viewSize = r * 2.6;
+    applyCamera();
+  }
+  fitToRadius(100);
 
   // Ekran eksenlerinin zemindeki (xz) karşılıkları — "grab" pan için.
   const worldUp = new THREE.Vector3(0, 1, 0);
@@ -67,7 +77,7 @@ export function createScene(canvas) {
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
     viewSize *= e.deltaY > 0 ? 1.1 : 0.9;
-    viewSize = Math.max(40, Math.min(700, viewSize));
+    viewSize = Math.max(40, Math.min(maxView, viewSize));
     applyCamera();
   }, { passive: false });
 
@@ -84,7 +94,7 @@ export function createScene(canvas) {
   function start() { if (!running) { running = true; requestAnimationFrame(frame); } }
 
   return {
-    scene, camera, renderer, target, applyCamera, start,
+    scene, camera, renderer, target, applyCamera, start, fitToRadius,
     setView: (v) => { viewSize = v; applyCamera(); },
     focusOn: (x, z) => { target.set(x, 0, z); sun.target.position.copy(target); applyCamera(); },
   };

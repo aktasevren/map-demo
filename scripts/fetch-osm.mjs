@@ -18,7 +18,7 @@ const ENDPOINTS = [
 ];
 
 function queryFor(site) {
-  return `[out:xml][timeout:60];
+  return `[out:xml][timeout:180];
 ( nwr(around:${RADIUS_M},${site.lat},${site.lon}); );
 (._;>;);
 out body qt;`;
@@ -31,10 +31,11 @@ async function fetchOverpass(query) {
   for (const url of ENDPOINTS) {
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
+        // Overpass `data=` form-encoding ister (ham gövde bazı sunucularda 406 verir).
         const res = await fetch(url, {
           method: 'POST',
-          headers: { 'Content-Type': 'text/plain' },
-          body: query,
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: 'data=' + encodeURIComponent(query),
         });
         if (!res.ok) throw new Error(`HTTP ${res.status} @ ${url}`);
         const xml = await res.text();

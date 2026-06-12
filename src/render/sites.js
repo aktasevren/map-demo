@@ -52,7 +52,7 @@ export function setupSites(ctx, index, setStatus, setInfo) {
     current = await buildWorld(data, setStatus);
     ctx.scene.add(current);
     ctx.focusOn(0, 0);
-    ctx.setView(260);
+    ctx.fitToRadius(data.meta.radius);
     const c = data.meta.counts;
     setInfo(`<b>${data.meta.name}</b> · bina:${c.buildings} yol:${c.roads} alan:${c.areas} aksesuar:${c.props}`
       + `<br><small>sürükle: kaydır · tekerlek: yakınlaş</small>`);
