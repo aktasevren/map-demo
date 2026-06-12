@@ -65,8 +65,8 @@ function pathLen(pts) {
   return s;
 }
 
-// Polyline boyunca `dist` mesafedeki konum + yön (birim).
-function sampleLine(line, dist) {
+// Polyline boyunca `dist` mesafedeki konum + yön (birim) + kot (y).
+function sampleLine(line, hgt, dist) {
   let acc = 0;
   for (let i = 1; i < line.length; i++) {
     const a = line[i - 1], b = line[i];
@@ -74,13 +74,14 @@ function sampleLine(line, dist) {
     if (acc + segLen >= dist) {
       const t = (dist - acc) / segLen;
       return { x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t,
+        y: hgt[i - 1] + (hgt[i] - hgt[i - 1]) * t,
         dx: (b[0] - a[0]) / segLen, dz: (b[1] - a[1]) / segLen };
     }
     acc += segLen;
   }
-  const a = line[line.length - 2], b = line[line.length - 1];
+  const n = line.length - 1, a = line[n - 1], b = line[n];
   const segLen = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-  return { x: b[0], z: b[1], dx: (b[0] - a[0]) / segLen, dz: (b[1] - a[1]) / segLen };
+  return { x: b[0], z: b[1], y: hgt[n], dx: (b[0] - a[0]) / segLen, dz: (b[1] - a[1]) / segLen };
 }
 
 export function setupTraffic(ctx, data) {
@@ -98,7 +99,8 @@ export function setupTraffic(ctx, data) {
     const a = getV(r.path[0]), b = getV(r.path[r.path.length - 1]);
     if (a === b) continue;
     const w = WEIGHT[r.class] || 1;
-    const e = { a, b, fwd: r.path, rev: r.path.slice().reverse(), len: pathLen(r.path), cls: r.class, w };
+    const hs = r.heights && r.heights.length === r.path.length ? r.heights : r.path.map(() => ROAD_Y);
+    const e = { a, b, fwd: r.path, rev: r.path.slice().reverse(), fh: hs, rh: hs.slice().reverse(), len: pathLen(r.path), cls: r.class, w };
     edges.push(e);
     a.adj.push({ e, dir: 1 });               // a→b
     if (!r.oneway) b.adj.push({ e, dir: -1 }); // b→a (tek yön değilse)
@@ -130,7 +132,7 @@ export function setupTraffic(ctx, data) {
 
   function setEdge(car, choice) {
     const { e, dir } = choice;
-    car.edge = e; car.line = dir === 1 ? e.fwd : e.rev; car.len = e.len;
+    car.edge = e; car.line = dir === 1 ? e.fwd : e.rev; car.hgt = dir === 1 ? e.fh : e.rh; car.len = e.len;
     car.from = dir === 1 ? e.a : e.b; car.to = dir === 1 ? e.b : e.a;
     car.prog = 0;
   }
@@ -190,8 +192,8 @@ export function setupTraffic(ctx, data) {
         car.prog = carry; car.hops++;
       }
       if (dead) { despawn(car); continue; }
-      const s = sampleLine(car.line, car.prog);
-      car.mesh.position.set(s.x, ROAD_Y, s.z);
+      const s = sampleLine(car.line, car.hgt, car.prog);
+      car.mesh.position.set(s.x, s.y, s.z); // yol kotunu izle (köprü/alt geçit)
       car.mesh.rotation.y = Math.atan2(s.dx, s.dz);
     }
   }

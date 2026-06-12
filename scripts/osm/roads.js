@@ -43,11 +43,14 @@ export function extractRoads(doc, project, radius) {
     const surface = w.tags.surface || 'asphalt';
     const oneway = w.tags.oneway === 'yes' || w.tags.oneway === 'true' || w.tags.oneway === '1';
     const sidewalk = normalizeSidewalk(w.tags.sidewalk);
+    const layer = parseInt(w.tags.layer, 10) || 0;
+    const bridge = (w.tags.bridge && w.tags.bridge !== 'no') || layer > 0;
+    const tunnel = (w.tags.tunnel && w.tags.tunnel !== 'no') || layer < 0;
 
     // Daireye kırp → kopuk parçaların her biri ayrı yol kaydı olur.
     for (const path of clipPolylineCircle(full, radius)) {
       if (path.length < 2) continue;
-      out.push({ id: w.id, class: cls, lanes, width, surface, oneway, sidewalk, path });
+      out.push({ id: w.id, class: cls, lanes, width, surface, oneway, sidewalk, path, layer, bridge: !!bridge, tunnel: !!tunnel });
     }
   }
   return out;

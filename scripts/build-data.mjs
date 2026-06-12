@@ -11,6 +11,7 @@ import { extractBuildings } from './osm/buildings.js';
 import { extractRoads } from './osm/roads.js';
 import { extractAreas } from './osm/areas.js';
 import { extractProps, scatterTrees } from './osm/props.js';
+import { attachRoadHeights } from './osm/elevation.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = resolve(root, 'public/data');
@@ -29,6 +30,7 @@ for (const site of SITES) {
 
   const buildings = extractBuildings(doc, project, RADIUS_M);
   const roads = extractRoads(doc, project, RADIUS_M);
+  attachRoadHeights(roads); // köprü/tünel kotları + rampalar
   const areas = extractAreas(doc, project, RADIUS_M);
   const props = extractProps(doc, project, RADIUS_M).concat(scatterTrees(areas));
 
