@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>mağ — İzometrik Mini Harita</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #11202b; font-family: system-ui, sans-serif; }
+      #app { width: 100vw; height: 100vh; display: block; }
+      #hud { position: fixed; top: 12px; left: 12px; font-size: 13px;
+             color: #dff0ff; background: #14293acc; padding: 6px 10px; border-radius: 8px;
+             backdrop-filter: blur(4px); }
+      #sites { position: fixed; top: 12px; right: 12px; display: flex; gap: 6px; }
+      #sites button { font: 600 14px system-ui; width: 40px; height: 40px; cursor: pointer;
+             color: #cfe6ff; background: #16324aee; border: 1px solid #2e5d82; border-radius: 10px;
+             transition: all .12s; }
+      #sites button:hover { background: #1f4a6e; }
+      #sites button.active { background: #2f8fd6; color: #fff; border-color: #6bc0ff; }
+    </style>
+  </head>
+  <body>
+    <canvas id="app"></canvas>
+    <div id="hud">yükleniyor…</div>
+    <div id="sites"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

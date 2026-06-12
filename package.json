@@ -1,0 +1,22 @@
+{
+  "name": "mag-iso-map",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "fetch": "node scripts/fetch-osm.mjs",
+    "fetch:assets": "node scripts/assets/fetch-assets.mjs",
+    "build:data": "node scripts/build-data.mjs",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "three": "^0.169.0"
+  },
+  "devDependencies": {
+    "fast-xml-parser": "^4.5.0",
+    "vite": "^5.4.0",
+    "vitest": "^2.1.0"
+  }
+}

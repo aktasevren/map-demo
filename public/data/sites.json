@@ -1,0 +1,47 @@
+[
+  {
+    "id": 1,
+    "name": "Bölge 1",
+    "center": {
+      "lat": 40.966312358819515,
+      "lon": 29.102778314712577
+    },
+    "radius": 100,
+    "counts": {
+      "buildings": 15,
+      "roads": 13,
+      "areas": 2,
+      "props": 2
+    }
+  },
+  {
+    "id": 2,
+    "name": "Bölge 2",
+    "center": {
+      "lat": 40.98697809406698,
+      "lon": 29.125905497949095
+    },
+    "radius": 100,
+    "counts": {
+      "buildings": 13,
+      "roads": 10,
+      "areas": 5,
+      "props": 66
+    }
+  },
+  {
+    "id": 3,
+    "name": "Bölge 3",
+    "center": {
+      "lat": 40.99480592807157,
+      "lon": 29.030325092753703
+    },
+    "radius": 100,
+    "counts": {
+      "buildings": 183,
+      "roads": 13,
+      "areas": 2,
+      "props": 0
+    }
+  }
+]
