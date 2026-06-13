@@ -64,7 +64,6 @@ async function buildWorld(data, setStatus) {
     ['yollar', () => buildRoads(data.roads)],
     ['binalar', () => buildBuildings(data.buildings)],
     ['aksesuar', () => buildProps(data.props)],
-    ['işaret', () => buildCenterMarker(data.meta.radius, MARKER_COLORS[data.meta.id] || '#2f8fd6')],
   ];
   for (const [name, fn] of stages) {
     setStatus(`${data.meta.name}: ${name} oluşturuluyor…`);
@@ -94,6 +93,7 @@ export function setupSites(ctx, index, setStatus, setInfo) {
   const picker = setupPicker(ctx);
   let current = null;
   let traffic = null;
+  let markerUnsub = null;
   let loading = false;
 
   async function select(site, btn) {
@@ -102,6 +102,7 @@ export function setupSites(ctx, index, setStatus, setInfo) {
     [...bar.children].forEach((b) => b.classList.toggle('active', b === btn));
     const data = await fetch(`/data/site-${site.id}.json`).then((r) => r.json());
     if (traffic) { traffic.dispose(); traffic = null; }
+    if (markerUnsub) { markerUnsub(); markerUnsub = null; }
     if (current) { ctx.scene.remove(current); disposeGroup(current); }
 
     // Sahibin TEK evini önce seç: sıradan ev sürüsünden çıkar (_hero).
@@ -117,6 +118,16 @@ export function setupSites(ctx, index, setStatus, setInfo) {
       current.add(heroGroup);
       current.add(houseOutline(house));   // altın kalıcı çerçeve
     }
+
+    // Sahibin adını taşıyan, süzülen isim levhası (evin üstünde).
+    const marker = buildCenterMarker({
+      name: data.meta.owner || data.meta.name,
+      color: MARKER_COLORS[data.meta.id] || '#2f8fd6',
+      radius: data.meta.radius,
+    });
+    current.add(marker.group);
+    markerUnsub = ctx.onUpdate(marker.update);
+
     ctx.scene.add(current);
 
     // Sadece sahibin evi tıklanabilir/kartlı (sadece hero modeli raycast'lenir).
