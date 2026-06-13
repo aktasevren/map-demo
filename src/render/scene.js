@@ -56,6 +56,18 @@ export function createScene(canvas) {
   }
   fitToRadius(100);
 
+  // Birleşik harita: verilen sınır kutusunu (xz) ekrana sığdır, merkeze odakla.
+  function fitBounds(minX, minZ, maxX, maxZ) {
+    const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
+    target.set(cx, 0, cz); sun.target.position.copy(target);
+    const r = Math.max(maxX - minX, maxZ - minZ) / 2 * 1.18;
+    maxView = r * 4;
+    viewSize = r * 2.2;
+    sun.position.copy(target).add(new THREE.Vector3(0.45, 1, 0.32).multiplyScalar(r * 2.2));
+    applyCamera();
+  }
+  function setShadows(on) { renderer.shadowMap.enabled = on; sun.castShadow = on; }
+
   // Ekran eksenlerinin zemindeki (xz) karşılıkları — "grab" pan için.
   const worldUp = new THREE.Vector3(0, 1, 0);
   const screenRight = new THREE.Vector3().crossVectors(worldUp, isoDir).normalize();
@@ -102,7 +114,7 @@ export function createScene(canvas) {
   function start() { if (!running) { running = true; requestAnimationFrame(frame); } }
 
   return {
-    scene, camera, renderer, target, applyCamera, start, fitToRadius, onUpdate,
+    scene, camera, renderer, target, applyCamera, start, fitToRadius, fitBounds, setShadows, onUpdate,
     setView: (v) => { viewSize = v; applyCamera(); },
     focusOn: (x, z) => { target.set(x, 0, z); sun.target.position.copy(target); applyCamera(); },
   };

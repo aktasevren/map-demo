@@ -37,12 +37,18 @@
       #card .card-stats span { display: block; color: #7a8896; font-size: 10px; text-transform: uppercase; letter-spacing: .4px; }
       #card .card-stats b { font-size: 14px; }
       #card .card-pin { margin-top: 9px; font-size: 11px; color: #9a7b1e; text-align: center; }
+
+      #minimap { position: fixed; right: 14px; bottom: 14px; width: 180px; height: 180px;
+             border-radius: 14px; overflow: hidden; box-shadow: 0 8px 24px #0007, 0 0 0 2px #ffffffcc;
+             background: #2b6f93; }
+      #minimap canvas { display: block; width: 100%; height: 100%; }
     </style>
   </head>
   <body>
     <canvas id="app"></canvas>
     <div id="hud">yükleniyor…</div>
     <div id="sites"></div>
+    <div id="minimap"></div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

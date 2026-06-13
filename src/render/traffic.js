@@ -84,7 +84,7 @@ function sampleLine(line, hgt, dist) {
   return { x: b[0], z: b[1], y: hgt[n], dx: (b[0] - a[0]) / segLen, dz: (b[1] - a[1]) / segLen };
 }
 
-export function setupTraffic(ctx, data) {
+export function setupTraffic(ctx, data, offset = [0, 0]) {
   // --- Graf kur: düğümler (kavşak) + kenarlar (yol) ---
   const verts = new Map();
   const getV = (p) => {
@@ -116,6 +116,7 @@ export function setupTraffic(ctx, data) {
   const boundaryChoices = allChoices.filter((c) => onBoundary(c.v));
 
   const group = new THREE.Group();
+  group.position.set(offset[0], 0, offset[1]); // ada gerçek konumuna kaydır
   ctx.scene.add(group);
   const cars = [];
   const MAX = Math.min(150, Math.max(30, Math.round(edges.length / 11)));

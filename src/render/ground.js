@@ -2,19 +2,34 @@
 import * as THREE from 'three';
 import { loadPBR, repeated, pbrMaterial } from './textures.js';
 
-// Dairesel ada zemini (r=radius) çim/toprak; etrafında daha geniş koyu su diski.
-export async function buildGround(radius) {
+// Tüm adaların altına serilen tek büyük okyanus düzlemi (birleşik harita için).
+export function buildOcean(minX, minZ, maxX, maxZ) {
+  const w = maxX - minX, h = maxZ - minZ;
+  const m = Math.max(w, h) * 0.3 + 500; // kenar payı
+  const plane = new THREE.Mesh(
+    new THREE.PlaneGeometry(w + 2 * m, h + 2 * m),
+    new THREE.MeshStandardMaterial({ color: 0x3fb3da, roughness: 0.3, metalness: 0.15 }),
+  );
+  plane.rotation.x = -Math.PI / 2;
+  plane.position.set((minX + maxX) / 2, -0.7, (minZ + maxZ) / 2);
+  plane.receiveShadow = true;
+  return plane;
+}
+
+// Dairesel ada zemini (r=radius). ocean:true ise ada çevresine su diski de ekler.
+export async function buildGround(radius, { ocean = true } = {}) {
   const group = new THREE.Group();
 
-  // Su tabanı (geniş, ada kenarının ötesi).
-  const water = new THREE.Mesh(
-    new THREE.CircleGeometry(radius * 3.2, 64),
-    new THREE.MeshStandardMaterial({ color: 0x46b9dd, roughness: 0.28, metalness: 0.15 }),
-  );
-  water.rotation.x = -Math.PI / 2;
-  water.position.y = -0.6;
-  water.receiveShadow = true;
-  group.add(water);
+  if (ocean) {
+    const water = new THREE.Mesh(
+      new THREE.CircleGeometry(radius * 3.2, 64),
+      new THREE.MeshStandardMaterial({ color: 0x46b9dd, roughness: 0.28, metalness: 0.15 }),
+    );
+    water.rotation.x = -Math.PI / 2;
+    water.position.y = -0.6;
+    water.receiveShadow = true;
+    group.add(water);
+  }
 
   // Ada diski — çim dokusu (yoksa düz yeşil).
   const grass = await loadPBR('grass');

@@ -1,6 +1,7 @@
 // src/render/picker.js
-// Sadece sahibin evi (hero 3D model) tıklanabilir. Yalnızca o nesne raycast
-// edilir → hızlı ve net. Hover'da kart + altın vurgu, tıkla→sabitle.
+// Sahip evleri (hero 3D modeller) tıklanabilir. İmleç bir hero evin üstündeyken
+// oyun-kartı (mülkiyet) gösterilir; tıkla→sabitle, boşluğa tıkla→bırak.
+// Birden çok ev desteklenir (birleşik harita).
 import * as THREE from 'three';
 import { createCard } from './cards.js';
 
@@ -10,66 +11,49 @@ export function setupPicker(ctx) {
   const ndc = new THREE.Vector2();
   const card = createCard();
 
-  // Hover vurgusu (çatı çevresi) — depthTest kapalı → hep görünür.
-  const hlGeo = new THREE.BufferGeometry();
-  const hl = new THREE.LineLoop(hlGeo, new THREE.LineBasicMaterial({ color: 0xfff27a }));
-  hl.material.depthTest = false; hl.renderOrder = 998; hl.visible = false;
-  ctx.scene.add(hl);
-
-  let target = null;   // hero ev 3D grubu
-  let house = null;    // kart verisi olan bina
-  let pinned = false;
+  let targets = [];   // [{ object, house }]
+  let pinned = null;
   let pending = false;
 
-  function highlight() {
-    if (!house) return;
-    const pts = [];
-    for (const [x, z] of house.outline) pts.push(x, house._card.roofY + 0.4, z);
-    hlGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    hlGeo.computeBoundingSphere();
-    hl.visible = true;
-  }
-  function clearHl() { hl.visible = false; }
-
-  // İmleç hero evin üstünde mi? (sadece hero nesnesi raycast edilir)
-  function overHero(clientX, clientY) {
-    if (!target) return false;
+  // İmlecin altındaki hero ev (varsa) → {object,house}
+  function pick(clientX, clientY) {
+    if (!targets.length) return null;
     const rect = dom.getBoundingClientRect();
     ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
     ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     ray.setFromCamera(ndc, ctx.camera);
-    return ray.intersectObject(target, true).length > 0;
+    let best = null, bestDist = Infinity;
+    for (const t of targets) {
+      const hit = ray.intersectObject(t.object, true);
+      if (hit.length && hit[0].distance < bestDist) { bestDist = hit[0].distance; best = t; }
+    }
+    return best;
   }
 
   function onMove(e) {
     if (pinned) return;
-    if (e.buttons !== 0) { card.hide(); clearHl(); return; }
+    if (e.buttons !== 0) { card.hide(); return; }
     if (pending) return;
     pending = true;
     requestAnimationFrame(() => {
       pending = false;
-      if (overHero(e.clientX, e.clientY)) {
-        highlight(); card.show(house, e.clientX, e.clientY, false); dom.style.cursor = 'pointer';
-      } else { clearHl(); card.hide(); dom.style.cursor = ''; }
+      const t = pick(e.clientX, e.clientY);
+      if (t) { card.show(t.house, e.clientX, e.clientY, false); dom.style.cursor = 'pointer'; }
+      else { card.hide(); dom.style.cursor = ''; }
     });
   }
 
   function onClick(e) {
-    if (overHero(e.clientX, e.clientY)) {
-      pinned = true; highlight(); card.show(house, e.clientX, e.clientY, true);
-    } else if (pinned) {
-      pinned = false; clearHl(); card.hide();
-    }
+    const t = pick(e.clientX, e.clientY);
+    if (t) { pinned = t; card.show(t.house, e.clientX, e.clientY, true); }
+    else if (pinned) { pinned = null; card.hide(); }
   }
 
   dom.addEventListener('pointermove', onMove);
   dom.addEventListener('click', onClick);
-  dom.addEventListener('pointerleave', () => { if (!pinned) { card.hide(); clearHl(); } });
+  dom.addEventListener('pointerleave', () => { if (!pinned) card.hide(); });
 
   return {
-    setScene(heroObject, houseData) {
-      target = heroObject; house = houseData;
-      pinned = false; card.hide(); clearHl();
-    },
+    setTargets(list) { targets = list || []; pinned = null; card.hide(); },
   };
 }

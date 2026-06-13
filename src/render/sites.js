@@ -1,6 +1,6 @@
 // src/render/sites.js
 import * as THREE from 'three';
-import { buildGround } from './ground.js';
+import { buildGround, buildOcean } from './ground.js';
 import { buildAreas } from './areas.js';
 import { buildRoads } from './roads.js';
 import { buildBuildings } from './buildings.js';
@@ -10,9 +10,13 @@ import { setupPicker } from './picker.js';
 import { enrichHouse } from './cards.js';
 import { buildHeroHouse } from './houses.js';
 import { setupTraffic } from './traffic.js';
+import { setupMinimap } from './minimap.js';
 
-// Site'a göre pin rengi.
+// Site'a göre renk.
 const MARKER_COLORS = { 1: '#2f8fd6', 2: '#37b87a', 3: '#e8893a' };
+
+// İstemci tarafı eşdik dörtgen projeksiyon (ortak origin'e göre).
+const M_LAT = 110540, M_LON = 111320;
 
 function centroid(outline) {
   let x = 0, z = 0;
@@ -59,7 +63,7 @@ function houseOutline(b) {
 async function buildWorld(data, setStatus) {
   const root = new THREE.Group();
   const stages = [
-    ['zemin', () => buildGround(data.meta.radius)],
+    ['zemin', () => buildGround(data.meta.radius, { ocean: false })], // okyanus ortak
     ['alanlar', () => buildAreas(data.areas)],
     ['yollar', () => buildRoads(data.roads)],
     ['binalar', () => buildBuildings(data.buildings)],
@@ -72,83 +76,68 @@ async function buildWorld(data, setStatus) {
   return root;
 }
 
-// Belleği boşalt (geometry/material dispose).
-function disposeGroup(group) {
-  group.traverse((o) => {
-    if (o.userData && o.userData.shared) return; // paylaşılan instanced varlıkları koru
-    if (o.geometry) o.geometry.dispose();
-    if (o.material) {
-      const mats = Array.isArray(o.material) ? o.material : [o.material];
-      for (const m of mats) {
-        for (const k of ['map', 'normalMap', 'roughnessMap']) m[k]?.dispose?.();
-        m.dispose();
-      }
-    }
-  });
-}
-
-// Ada seçici: butonları kur, geçişte eski dünyayı söküp yenisini yükle.
-export function setupSites(ctx, index, setStatus, setInfo) {
-  const bar = document.getElementById('sites');
+// 3 adayı GERÇEK konumlarına göre tek haritada kurar.
+export async function setupSites(ctx, index, setStatus, setInfo) {
   const picker = setupPicker(ctx);
-  let current = null;
-  let traffic = null;
-  let markerUnsub = null;
-  let loading = false;
+  const sitesBar = document.getElementById('sites');
+  if (sitesBar) sitesBar.style.display = 'none'; // 1/2/3 geçişi yok
 
-  async function select(site, btn) {
-    if (loading) return;
-    loading = true;
-    [...bar.children].forEach((b) => b.classList.toggle('active', b === btn));
-    const data = await fetch(`/data/site-${site.id}.json`).then((r) => r.json());
-    if (traffic) { traffic.dispose(); traffic = null; }
-    if (markerUnsub) { markerUnsub(); markerUnsub = null; }
-    if (current) { ctx.scene.remove(current); disposeGroup(current); }
+  setStatus('veriler yükleniyor…');
+  const datas = await Promise.all(index.map((s) => fetch(`/data/site-${s.id}.json`).then((r) => r.json())));
 
-    // Sahibin TEK evini önce seç: sıradan ev sürüsünden çıkar (_hero).
-    const house = ownerHouse(data.buildings);
-    if (house) { house._hero = true; enrichHouse(house, data.meta.owner); }
+  // Ortak origin = merkezlerin ortalaması → projeksiyon ve ofsetler.
+  const origin = {
+    lat: datas.reduce((a, d) => a + d.meta.center.lat, 0) / datas.length,
+    lon: datas.reduce((a, d) => a + d.meta.center.lon, 0) / datas.length,
+  };
+  const cosLat = Math.cos((origin.lat * Math.PI) / 180);
+  const project = (lat, lon) => [(lon - origin.lon) * M_LON * cosLat, -(lat - origin.lat) * M_LAT];
 
-    current = await buildWorld(data, setStatus);
-
-    // Hero evi ayrı, daha büyük 3D modelle ekle (referansı picker'a ver).
-    let heroGroup = null;
-    if (house) {
-      heroGroup = await buildHeroHouse(house, data.meta.owner);
-      current.add(heroGroup);
-      current.add(houseOutline(house));   // altın kalıcı çerçeve
-    }
-
-    // Sahibin adını taşıyan, süzülen isim levhası (evin üstünde).
-    const marker = buildCenterMarker({
-      name: data.meta.owner || data.meta.name,
-      color: MARKER_COLORS[data.meta.id] || '#2f8fd6',
-      radius: data.meta.radius,
-    });
-    current.add(marker.group);
-    markerUnsub = ctx.onUpdate(marker.update);
-
-    ctx.scene.add(current);
-
-    // Sadece sahibin evi tıklanabilir/kartlı (sadece hero modeli raycast'lenir).
-    picker.setScene(heroGroup, house || null);
-
-    traffic = setupTraffic(ctx, data); // yollarda rastgele trafik
-    ctx.focusOn(0, 0);
-    ctx.fitToRadius(data.meta.radius);
-    const c = data.meta.counts;
-    setInfo(`<b>${data.meta.name}</b> · bina:${c.buildings} yol:${c.roads} alan:${c.areas} aksesuar:${c.props}`
-      + `<br><small>sürükle: kaydır · tekerlek: yakınlaş</small>`);
-    setStatus('');
-    loading = false;
+  let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+  for (const d of datas) {
+    const [ox, oz] = project(d.meta.center.lat, d.meta.center.lon);
+    d._off = [ox, oz];
+    const r = d.meta.radius;
+    minX = Math.min(minX, ox - r); maxX = Math.max(maxX, ox + r);
+    minZ = Math.min(minZ, oz - r); maxZ = Math.max(maxZ, oz + r);
   }
 
-  index.forEach((site, i) => {
-    const btn = document.createElement('button');
-    btn.textContent = site.id;
-    btn.title = site.name;
-    btn.addEventListener('click', () => select(site, btn));
-    bar.appendChild(btn);
-    if (i === 0) select(site, btn);
-  });
+  ctx.scene.add(buildOcean(minX, minZ, maxX, maxZ));
+  ctx.setShadows(false); // birleşik harita çok geniş → gölge haritası işe yaramaz
+
+  const islands = [], heroes = [];
+  for (const data of datas) {
+    const [ox, oz] = data._off;
+    const owner = data.meta.owner || data.meta.name;
+    const color = MARKER_COLORS[data.meta.id] || '#2f8fd6';
+
+    // Sahibin evini önce seç (sıradan ev sürüsünden çıksın).
+    const house = ownerHouse(data.buildings);
+    if (house) { house._hero = true; enrichHouse(house, owner); }
+
+    const g = await buildWorld(data, setStatus);
+    g.position.set(ox, 0, oz); // gerçek konum
+
+    if (house) {
+      const heroGroup = await buildHeroHouse(house, owner);
+      g.add(heroGroup);
+      g.add(houseOutline(house));
+      heroes.push({ object: heroGroup, house });
+    }
+    const marker = buildCenterMarker({ name: owner, color, radius: data.meta.radius });
+    g.add(marker.group);
+    ctx.onUpdate(marker.update);
+
+    ctx.scene.add(g);
+    setupTraffic(ctx, data, [ox, oz]); // her ada kendi konumunda trafik
+
+    islands.push({ name: data.meta.name, owner, color, ox, oz, radius: data.meta.radius });
+  }
+
+  picker.setTargets(heroes);
+  ctx.fitBounds(minX, minZ, maxX, maxZ);
+  setupMinimap(ctx, islands, { minX, minZ, maxX, maxZ });
+  setInfo(`<b>İstanbul</b> — ${islands.map((i) => i.owner).join(' · ')}`
+    + '<br><small>sürükle: kaydır · tekerlek: yakınlaş · sağ alt: mini harita</small>');
+  setStatus('');
 }
